@@ -1,0 +1,21 @@
+[package]
+name = "evt-store"
+version = "0.1.0"
+edition = "2021"
+description = "Proc-macro to emit events to evt-store-srv from Anchor programs via CPI"
+license = "AGPL-3.0-only"
+repository = "https://example.com/your/repo"
+keywords = ["solana", "anchor", "cpi", "event", "macro"]
+categories = ["cryptography::cryptocurrencies", "development-tools::procedural-macro-helpers"]
+readme = "README.md"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1.0"
+quote = "1.0"
+syn = { version = "2.0", features = ["full"] }
+
+# Reexports so callers don't need to depend on base64 explicitly
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
