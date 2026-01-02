@@ -1,6 +1,6 @@
 [package]
 name = "evt-store"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2021"
 description = "Proc-macro to emit events to evt-store-srv from Anchor programs via CPI"
 license = "AGPL-3.0-only"
