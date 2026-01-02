@@ -67,8 +67,7 @@ pub fn event_store(input: TokenStream) -> TokenStream {
     // Build the expanded code
     let expanded = quote! {{
         // Serialize event to bytes using AnchorSerialize
-        let __es_bytes: ::std::vec::Vec<u8> = ::anchor_lang::AnchorSerialize::try_to_vec(&#event_expr)
-            .expect("event_store!: AnchorSerialize::try_to_vec failed");
+        let __es_bytes: ::std::vec::Vec<u8> = ::anchor_lang::AnchorSerialize::try_to_vec(&#event_expr)?;
 
         // Base64-encode
         let __es_data_b64: ::std::string::String = {
