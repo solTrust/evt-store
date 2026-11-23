@@ -36,9 +36,9 @@ pub struct Transfer {
 }
 
 pub fn handler(ctx: Context<SomeCtx>, from: Pubkey, to: Pubkey, amount: u64) -> Result<()> {
-    
-    // Build your event as a struct literal so the macro can infer its type name
-    event_store!(ctx.accounts.evt_store_ctx(), Transfer { from, to, amount })?;
+    // 2e argument : l'event_id enregistré dans evt-store-hub.
+    // 3e argument : la struct littérale, dont le schéma vient de l'IDL.
+    event_store!(ctx.accounts.evt_store_ctx(), "transfer_v1", Transfer { from, to, amount })?;
     Ok(())
 }
 ```
@@ -46,12 +46,44 @@ pub fn handler(ctx: Context<SomeCtx>, from: Pubkey, to: Pubkey, amount: u64) -> 
 What the macro does under the hood:
 - `AnchorSerialize::try_to_vec(&event)` to bytes
 - base64‑encodes the bytes
-- computes the event type name from the struct identifier (e.g., `"Transfer"`)
-- performs `::evt_store_srv::cpi::emit(ctx, data_b64, event_type)`
+- uses the `event_id` string literal as the event type
+- performs `::evt_store_srv::cpi::emit(ctx, data_b64, event_id)`
+
+Emission fee
+-------------
+Each call costs **2,000 lamports**, paid by the `payer` account of the CPI
+context (the developer chooses who signs: a player or a server key of their
+app). The fee goes to the shared fee account, a PDA of `evt-store-srv` with
+seed `"fees"`.
+
+```rust
+// Add these to the CpiContext you pass to event_store!:
+let [fees_pda, _bump] =
+    Pubkey::find_program_address(&[b"fees"], &evt_store_srv::ID);
+let cpi_ctx = CpiContext::new(
+    ctx.accounts.evt_store_program.to_account_info(),
+    evt_store_srv::cpi::accounts::Emit {
+        caller_program: ctx.accounts.my_program.to_account_info(),
+        payer: ctx.accounts.payer.to_account_info(),   // signer
+        fees_pda: /* the account at fees_pda */,
+        system_program: ctx.accounts.system_program.to_account_info(),
+    },
+);
+```
+
+The fee account must have been created by the operator with `init_fees`
+before any emission; it is not created automatically. See
+`evt-store-hub/DECISIONS.md` D-001 and D-006 for the rationale.
 
 Macro contract
 --------------
-- Call as `event_store!(CTX, EventStruct { ... })` — the second argument must be a struct literal so the type name can be inferred.
+- Call as `event_store!(CTX, "event_id", EventStruct { ... })` — exactly three
+  arguments.
+- The second argument MUST be a string literal. It is a stable routing key:
+  renaming the struct does not change the id, and evt-store-hub routes on
+  `(caller_program, event_id)`. Declare the payload struct with `#[event]` so
+  `anchor build` (CLI 1.2.2+) writes its schema into the IDL `events`/`types`.
+- The third argument MUST be a struct literal.
 - Ensure your struct implements `AnchorSerialize`.
 - Your program must have access to the CPI interface `evt_store_srv::cpi::emit`.
 
