@@ -1,5 +1,5 @@
-evt-store-macro
-================
+evt-store
+=========
 
 Procedural macro to emit events to an external evt-store service from Anchor (Solana) programs via CPI. It serializes your event struct with `AnchorSerialize`, base64‑encodes the bytes, and calls `evt_store_srv::cpi::emit(ctx, data_b64, event_type)` for you.
 
@@ -13,8 +13,8 @@ Add to your Anchor program's `Cargo.toml`:
 
 ```toml
 [dependencies]
-evt-store= { version = "0.1"}
-anchor-lang = "0.30" # or your version
+evt-store = "0.1"
+anchor-lang = "0.32" # evt-store-srv targets Anchor 0.32
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 ```
 
@@ -26,7 +26,7 @@ Usage
 -----
 ```rust
 use anchor_lang::prelude::*;
-use evt_store_macro::event_store;
+use evt_store::event_store;
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct Transfer {
