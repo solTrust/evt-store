@@ -87,8 +87,15 @@ pub fn event_store(input: TokenStream) -> TokenStream {
 
     // Build the expanded code
     let expanded = quote! {{
-        // Serialize event to bytes using AnchorSerialize
-        let __es_bytes: ::std::vec::Vec<u8> = ::anchor_lang::AnchorSerialize::try_to_vec(&#event_expr)?;
+        // Serialize the event into a fresh `Vec`. Anchor 1.x exposes
+        // `AnchorSerialize` as the plain `borsh::BorshSerialize` trait, which
+        // only provides `serialize(&mut writer)`: no `try_to_vec` helper.
+        let __es_bytes: ::std::vec::Vec<u8> = {
+            use ::anchor_lang::AnchorSerialize as _;
+            let mut __es_buf: ::std::vec::Vec<u8> = ::std::vec::Vec::new();
+            (#event_expr).serialize(&mut __es_buf)?;
+            __es_buf
+        };
 
         // Base64-encode
         let __es_data_b64: ::std::string::String = {
@@ -99,8 +106,9 @@ pub fn event_store(input: TokenStream) -> TokenStream {
         // Stable event id registered in evt-store-hub
         let __es_event_type: ::std::string::String = ::std::string::String::from(#event_id);
 
+        let __es_ctx = #ctx_expr;
         // CPI to evt_store_srv::emit
-        ::evt_store_srv::cpi::emit(#ctx_expr, __es_data_b64, __es_event_type)
+        ::evt_store_srv::cpi::emit(__es_ctx, __es_data_b64, __es_event_type)
     }};
 
     TokenStream::from(expanded)

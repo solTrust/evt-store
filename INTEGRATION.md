@@ -23,7 +23,7 @@ network access.
 
 - Anchor CLI **1.2.2 or newer** (`anchor --version`). The indexer reads the
   IDL `events`/`types` sections, which older Anchor versions do not write.
-- `anchor-lang` **0.32** in your program. `evt-store-srv` is built against it.
+- `anchor-lang` **1.2** in your program. `evt-store-srv` is built against it.
 - The shared fee account must exist: the operator calls `init_fees` once on
   `evt-store-srv` after deployment. **There is no fallback.** If it was never
   called, every emission fails with a CPI error. Ask before assuming.
@@ -34,7 +34,7 @@ network access.
 
 ```toml
 [dependencies]
-anchor-lang = "0.32"
+anchor-lang = "1.2"
 evt-store = "0.1"
 evt-store-srv = { version = "0.1", features = ["cpi"] }
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
@@ -110,6 +110,9 @@ pub struct DoSomething<'info> {
 
     pub system_program: Program<'info, System>,
 
+    /// CHECK: the instructions sysvar. `emit` reads it to prove who calls.
+    pub instruction_sysvar: UncheckedAccount<'info>,
+
     // ... your own accounts
 }
 ```
@@ -117,9 +120,13 @@ pub struct DoSomething<'info> {
 Why each one:
 
 - `payer` — pays **2,000 lamports** per emission. It must sign.
-- `my_program` — must equal your program id and be executable. `emit` checks
-  it. Pass `ctx.accounts.my_program` from your own account list, usually set
-  in the client to your program id.
+- `my_program` — must equal your program id and be executable. `emit` proves
+  it: it compares the root of the transaction call chain (read from the
+  instructions sysvar) with this key. A client passing anything else gets
+  `InvalidCallerProgram`.
+- `instruction_sysvar` — the instructions sysvar account
+  (`SYSVAR_INSTRUCTIONS_PUBKEY` on the client). `emit` checks its id itself,
+  so declare it `UncheckedAccount`. Without it the call cannot be verified.
 - `fees_pda` — the single shared fee account, owned by `evt-store-srv`. The
   `seeds::program` constraint is mandatory: without it Anchor would derive the
   PDA under **your** program id and the CPI would fail.
@@ -134,12 +141,13 @@ use evt_store::event_store;
 
 pub fn handler(ctx: Context<DoSomething>, to: Pubkey, amount: u64) -> Result<()> {
     let cpi_ctx = CpiContext::new(
-        ctx.accounts.evt_store_program.to_account_info(),
+        ctx.accounts.evt_store_program.key(),
         Emit {
             caller_program: ctx.accounts.my_program.to_account_info(),
             payer: ctx.accounts.payer.to_account_info(),
             fees_pda: ctx.accounts.fees_pda.to_account_info(),
             system_program: ctx.accounts.system_program.to_account_info(),
+            instruction_sysvar: ctx.accounts.instruction_sysvar.to_account_info(),
         },
     );
 
@@ -287,8 +295,12 @@ Before saying "integration done":
       event struct under `events` and `types`.
 - [ ] Each `event_store!` call has exactly three arguments, with a string
       literal as the second.
-- [ ] Every emitting instruction carries the five accounts (`payer`,
-      `my_program`, `evt_store_program`, `fees_pda`, `system_program`).
+- [ ] Every emitting instruction carries the six accounts (`payer`,
+      `my_program`, `evt_store_program`, `fees_pda`, `system_program`,
+      `instruction_sysvar`).
+- [ ] The emission happens at a call depth <= 4 (root = depth 1). Beyond
+      depth 5 the runtime stops exposing the current instruction and the
+      caller check cannot run.
 - [ ] The client derives `feesPda` from `evt-store-srv`'s program id.
 - [ ] The fee account exists on the target cluster (`init_fees` was called).
 - [ ] Running one emission on devnet succeeds and the transaction logs contain

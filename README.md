@@ -14,7 +14,7 @@ Add to your Anchor program's `Cargo.toml`:
 ```toml
 [dependencies]
 evt-store = "0.1"
-anchor-lang = "0.32" # evt-store-srv targets Anchor 0.32
+anchor-lang = "1.2" # evt-store-srv targets Anchor 1.2
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 ```
 
@@ -44,7 +44,7 @@ pub fn handler(ctx: Context<SomeCtx>, from: Pubkey, to: Pubkey, amount: u64) -> 
 ```
 
 What the macro does under the hood:
-- `AnchorSerialize::try_to_vec(&event)` to bytes
+- serializes the event with `AnchorSerialize` (`BorshSerialize`) into bytes
 - base64‑encodes the bytes
 - uses the `event_id` string literal as the event type
 - performs `::evt_store_srv::cpi::emit(ctx, data_b64, event_id)`
@@ -61,15 +61,20 @@ seed `"fees"`.
 let [fees_pda, _bump] =
     Pubkey::find_program_address(&[b"fees"], &evt_store_srv::ID);
 let cpi_ctx = CpiContext::new(
-    ctx.accounts.evt_store_program.to_account_info(),
+    ctx.accounts.evt_store_program.key(),
     evt_store_srv::cpi::accounts::Emit {
         caller_program: ctx.accounts.my_program.to_account_info(),
         payer: ctx.accounts.payer.to_account_info(),   // signer
         fees_pda: /* the account at fees_pda */,
         system_program: ctx.accounts.system_program.to_account_info(),
+        instruction_sysvar: ctx.accounts.instruction_sysvar.to_account_info(),
     },
 );
 ```
+
+`evt_store_srv` does not trust `caller_program`: it proves the call comes from
+it using the stack height and the instructions sysvar, and only then logs the
+pubkey. Keep the emission at a call depth <= 4 for the check to run.
 
 The fee account must have been created by the operator with `init_fees`
 before any emission; it is not created automatically. See
